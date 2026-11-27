@@ -1,117 +1,150 @@
 import SwiftUI
 
-
+/// Tela inicial, desenhada a partir do frame "Câmbio • Início" do Figma.
+///
+/// Monta as partes (cabeçalho, conversor, taxa, "De olho no câmbio") e liga
+/// cada uma ao ViewModel. Não sabe de onde vêm os dados nem como a lista de
+/// cotações é criada: recebe uma função que a fabrica.
 struct HomeView: View {
-    @State private var viewModel: HomeViewModel
+    /// Destinos que a Home pode abrir no `NavigationStack`.
+    enum Route: Hashable {
+        case quoteList
+    }
 
-    init(viewModel: HomeViewModel) {
+    @State private var viewModel: HomeViewModel
+    @FocusState private var isAmountFocused: Bool
+    private let makeQuoteList: () -> QuoteListView
+
+    init(viewModel: HomeViewModel, makeQuoteList: @escaping () -> QuoteListView) {
         _viewModel = State(initialValue: viewModel)
+        self.makeQuoteList = makeQuoteList
     }
 
     var body: some View {
         NavigationStack {
-            content
-                .navigationTitle("Cotações")
-                .toolbar { currencyPicker }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+
+                    ConverterCard(
+                        amountText: $viewModel.amountText,
+                        fromCurrency: $viewModel.fromCurrency,
+                        toCurrency: $viewModel.toCurrency,
+                        convertedAmount: viewModel.formattedConvertedAmount,
+                        isLoadingRate: viewModel.rateState == .loading,
+                        currencies: viewModel.currencies,
+                        onSwap: { withAnimation { viewModel.swapCurrencies() } },
+                        amountFocus: $isAmountFocused
+                    )
+                    .padding(.top, 20)
+
+                    rateSummary
+                        .padding(.top, 28)
+
+                    WatchlistSection(
+                        state: viewModel.watchlistState,
+                        seeAllValue: Route.quoteList,
+                        onRetry: { Task { await viewModel.loadWatchlist() } }
+                    )
+                    .padding(.top, 20)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(.appBackground)
+            .refreshable { await viewModel.refresh() }
+            // O cabeçalho "câmbio." faz o papel da barra de navegação.
+            .toolbar(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("OK") { isAmountFocused = false }
+                }
+            }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .quoteList: makeQuoteList()
+                }
+            }
         }
-        .task(id: viewModel.selectedCurrency) {
-            await viewModel.load()
+        // A seção carrega uma vez; a taxa, sempre que o par de moedas muda.
+        .task { await viewModel.loadWatchlist() }
+        .task(id: viewModel.currencyPair) { await viewModel.loadRate() }
+        .onChange(of: isAmountFocused) { _, isFocused in
+            if !isFocused { viewModel.formatAmount() }
         }
     }
 
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("câmbio.")
+                .font(.title2.bold())
+                .foregroundStyle(.brand)
+                .accessibilityAddTraits(.isHeader)
+
+            Text("O mundo na sua moeda.")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.textPrimary)
+                .padding(.top, 28)
+
+            Text("Converta com clareza. Viaje mais leve.")
+                .font(.footnote)
+                .foregroundStyle(.textSecondary)
+                .padding(.top, 6)
+        }
+        .padding(.top, 4)
+    }
+
+    /// "1 USD = R$ 5,24 • Atualizado às 15:06", ou o motivo de não haver taxa.
     @ViewBuilder
-    private var content: some View {
-        switch viewModel.state {
+    private var rateSummary: some View {
+        switch viewModel.rateState {
         case .loading:
-            ProgressView("Carregando cotações…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("1 USD = R$ 0,00")
+                .font(.caption)
+                .redacted(reason: .placeholder)
 
-        case .loaded(let quotes):
-            quoteList(quotes)
+        case .loaded(let rate):
+            HStack(spacing: 8) {
+                Text("1 \(rate.from.code) = \(rate.rate, format: .currency(code: rate.to.code).precision(.fractionLength(2...4)))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.positive)
+                Text("•  Atualizado às \(rate.updatedAt, format: .dateTime.hour().minute())")
+                    .font(.caption)
+                    .foregroundStyle(.textSecondary)
+            }
 
-        case .empty:
-            ContentUnavailableView(
-                "Sem cotações",
-                systemImage: "chart.line.flattrend.xyaxis",
-                description: Text("Não há cotações disponíveis para \(viewModel.selectedCurrency.name).")
-            )
+        case .unavailable:
+            Text("Não há cotação entre \(viewModel.fromCurrency.code) e \(viewModel.toCurrency.code).")
+                .font(.caption)
+                .foregroundStyle(.textSecondary)
 
         case .failed:
-            ContentUnavailableView {
-                Label("Não foi possível carregar", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text("Verifique sua conexão e tente novamente.")
-            } actions: {
+            HStack {
+                Text("Não foi possível obter a taxa.")
+                    .font(.caption)
+                    .foregroundStyle(.textSecondary)
                 Button("Tentar novamente") {
-                    Task { await viewModel.load() }
+                    Task { await viewModel.loadRate() }
                 }
-                .buttonStyle(.borderedProminent)
-            }
-        }
-    }
-
-    private func quoteList(_ quotes: [CurrencyQuote]) -> some View {
-        List {
-            Section {
-                ForEach(quotes) { quote in
-                    QuoteRowView(quote: quote)
-                }
-            } header: {
-                Text("1 \(viewModel.selectedCurrency.name) vale")
-            } footer: {
-                if let lastUpdate = quotes.map(\.updatedAt).max() {
-                    Text("Atualizado às \(lastUpdate, format: .dateTime.hour().minute())")
-                }
-            }
-        }
-        .refreshable {
-            await viewModel.refresh()
-        }
-    }
-
-    private var currencyPicker: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Menu {
-                Picker("Moeda de referência", selection: $viewModel.selectedCurrency) {
-                    ForEach(viewModel.currencies) { currency in
-                        Text("\(currency.code) · \(currency.name)")
-                            .tag(currency)
-                    }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(viewModel.selectedCurrency.code)
-                    Image(systemName: "chevron.down")
-                        .imageScale(.small)
-                }
-                .accessibilityLabel("Moeda de referência: \(viewModel.selectedCurrency.name)")
+                .font(.caption.weight(.medium))
             }
         }
     }
 }
 
 #if DEBUG
-/// Repositório falso, só para o Preview. Ele mostra a injeção de dependência
-/// na prática: a mesma tela, com dados inventados e sem acessar a rede.
-private struct PreviewQuoteRepository: CurrencyQuoteRepository {
-    func latestQuotes(base: Currency, targets: [Currency]) async throws -> [CurrencyQuote] {
-        targets.enumerated().map { index, target in
-            CurrencyQuote(
-                base: base,
-                target: target,
-                bid: Decimal(index + 1) * 1.25,
-                percentChange: index.isMultiple(of: 2) ? 0.0123 : -0.0087,
-                updatedAt: .now
-            )
-        }
-    }
-}
-
 #Preview {
+    let repository = PreviewQuoteRepository()
     HomeView(
         viewModel: HomeViewModel(
-            fetchQuotes: FetchQuotesUseCase(repository: PreviewQuoteRepository())
-        )
+            fetchExchangeRate: FetchExchangeRateUseCase(repository: repository),
+            fetchWatchlist: FetchWatchlistUseCase(repository: repository)
+        ),
+        makeQuoteList: {
+            QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: repository)))
+        }
     )
 }
 #endif

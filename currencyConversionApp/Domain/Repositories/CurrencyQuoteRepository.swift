@@ -6,8 +6,11 @@ import Foundation
 /// (Dependency Inversion Principle). Assim, trocar a AwesomeAPI por outra fonte,
 /// ou por um dublê em testes e previews, não exige mudar nenhuma regra de negócio.
 protocol CurrencyQuoteRepository {
-    /// Retorna a cotação mais recente de `base` em cada moeda de `targets`.
-    ///
-    /// Moedas sem cotação disponível na fonte de dados ficam de fora do resultado.
-    func latestQuotes(base: Currency, targets: [Currency]) async throws -> [CurrencyQuote]
+    func latestQuotes(for pairs: [CurrencyPair]) async throws -> [CurrencyQuote]
+}
+
+extension CurrencyQuoteRepository {
+    func latestQuotes(base: Currency, targets: [Currency]) async throws -> [CurrencyQuote] {
+        try await latestQuotes(for: targets.map { CurrencyPair(base: base, target: $0) })
+    }
 }

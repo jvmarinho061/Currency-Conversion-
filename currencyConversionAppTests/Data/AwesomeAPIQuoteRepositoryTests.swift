@@ -60,6 +60,34 @@ struct AwesomeAPIQuoteRepositoryTests {
         #expect(httpClient.requestCount(containing: "json/last") == 0)
     }
 
+    @Test func cotaParesComBasesDiferentesNumaRequisicao() async throws {
+        httpClient.responses["json/last"] = .init(statusCode: 200, body: """
+        {"USDBRL": {"code": "USD", "codein": "BRL", "bid": "5.24", "pctChange": "0.32", "timestamp": "1795716365"},
+         "EURBRL": {"code": "EUR", "codein": "BRL", "bid": "5.67", "pctChange": "-0.18", "timestamp": "1795716365"}}
+        """)
+        let repository = AwesomeAPIQuoteRepository(httpClient: httpClient)
+
+        let quotes = try await repository.latestQuotes(for: [
+            CurrencyPair(base: .usd, target: .brl),
+            CurrencyPair(base: .eur, target: .brl),
+        ])
+
+        #expect(httpClient.requestCount(containing: "json/last") == 1)
+        let eur = try #require(quotes.first { $0.base == .eur })
+        #expect(eur.target == .brl)
+        #expect(eur.bid == Decimal(string: "5.67"))
+    }
+
+    @Test func chamadasSimultaneasCompartilhamAListaDePares() async throws {
+        let repository = AwesomeAPIQuoteRepository(httpClient: httpClient)
+
+        async let first = repository.latestQuotes(base: .usd, targets: [.brl])
+        async let second = repository.latestQuotes(base: .usd, targets: [.eur])
+        _ = try await (first, second)
+
+        #expect(httpClient.requestCount(containing: "json/available") == 1)
+    }
+
     @Test func baixaAListaDeParesUmaVezSo() async throws {
         let repository = AwesomeAPIQuoteRepository(httpClient: httpClient)
 

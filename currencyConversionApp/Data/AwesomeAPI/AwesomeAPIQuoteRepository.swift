@@ -9,37 +9,47 @@ final class AwesomeAPIQuoteRepository: CurrencyQuoteRepository {
     private let httpClient: any HTTPClient
     private let decoder = JSONDecoder()
 
-    private var availablePairs: Set<String>?
+    /// Pares que a API conhece, como "USD-BRL". A lista quase não muda, então é
+    /// baixada uma vez por sessão. Guardamos a *tarefa*, e não só o resultado:
+    /// se duas telas pedirem ao mesmo tempo, a segunda espera a mesma requisição.
+    private var availablePairsTask: Task<Set<String>, any Error>?
 
     init(httpClient: any HTTPClient) {
         self.httpClient = httpClient
     }
 
-    func latestQuotes(base: Currency, targets: [Currency]) async throws -> [CurrencyQuote] {
+    func latestQuotes(for pairs: [CurrencyPair]) async throws -> [CurrencyQuote] {
         let available = try await loadAvailablePairs()
-        let quotableTargets = targets.filter { available.contains(Self.pair(base, $0)) }
-        guard !quotableTargets.isEmpty else { return [] }
+        let quotablePairs = pairs.filter { available.contains(Self.key(for: $0)) }
+        guard !quotablePairs.isEmpty else { return [] }
 
-        let pairs = quotableTargets.map { Self.pair(base, $0) }
-        let response: [String: QuoteDTO] = try await get(.latestQuotes(pairs: pairs))
+        let response: [String: QuoteDTO] = try await get(.latestQuotes(pairs: quotablePairs.map(Self.key(for:))))
 
-        let targetsByCode = Dictionary(uniqueKeysWithValues: quotableTargets.map { ($0.code, $0) })
+        // Casa cada cotação recebida com o par pedido, pelos dois códigos.
+        let pairsByKey = Dictionary(quotablePairs.map { (Self.key(for: $0), $0) }, uniquingKeysWith: { first, _ in first })
         return try response.values.compactMap { dto in
-            guard let target = targetsByCode[dto.codein] else { return nil }
-            return try dto.toDomain(base: base, target: target)
+            guard let pair = pairsByKey["\(dto.code)-\(dto.codein)"] else { return nil }
+            return try dto.toDomain(base: pair.base, target: pair.target)
         }
     }
 
     // MARK: - Privado
 
     private func loadAvailablePairs() async throws -> Set<String> {
-        if let availablePairs {
-            return availablePairs
+        if let availablePairsTask {
+            return try await availablePairsTask.value
         }
-        let response: [String: String] = try await get(.availablePairs)
-        let pairs = Set(response.keys)
-        availablePairs = pairs
-        return pairs
+        let task = Task {
+            let response: [String: String] = try await get(.availablePairs)
+            return Set(response.keys)
+        }
+        availablePairsTask = task
+        do {
+            return try await task.value
+        } catch {
+            availablePairsTask = nil
+            throw error
+        }
     }
     private func get<Response: Decodable>(_ endpoint: AwesomeAPIEndpoint) async throws -> Response {
         let (data, response) = try await httpClient.data(from: endpoint.url)
@@ -53,7 +63,8 @@ final class AwesomeAPIQuoteRepository: CurrencyQuoteRepository {
         return try decoder.decode(Response.self, from: data)
     }
 
-    private static func pair(_ base: Currency, _ target: Currency) -> String {
-        "\(base.code)-\(target.code)"
+    /// O formato de par usado pela AwesomeAPI: "USD-BRL".
+    private static func key(for pair: CurrencyPair) -> String {
+        "\(pair.base.code)-\(pair.target.code)"
     }
 }

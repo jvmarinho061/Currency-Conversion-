@@ -7,7 +7,7 @@ struct CurrencyConversionApp: App {
 
     var body: some Scene {
         WindowGroup {
-            container.makeHomeView()
+            container.makeMainView()
         }
     }
 }

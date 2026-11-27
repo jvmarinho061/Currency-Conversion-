@@ -9,12 +9,15 @@ import Foundation
 @MainActor
 final class QuoteRepositorySpy: CurrencyQuoteRepository {
     var result: Result<[CurrencyQuote], any Error> = .success([])
-    private(set) var receivedBase: Currency?
-    private(set) var receivedTargets: [Currency] = []
+    private(set) var receivedPairs: [CurrencyPair] = []
+    private(set) var callCount = 0
 
-    func latestQuotes(base: Currency, targets: [Currency]) async throws -> [CurrencyQuote] {
-        receivedBase = base
-        receivedTargets = targets
+    var receivedBase: Currency? { receivedPairs.first?.base }
+    var receivedTargets: [Currency] { receivedPairs.map(\.target) }
+
+    func latestQuotes(for pairs: [CurrencyPair]) async throws -> [CurrencyQuote] {
+        callCount += 1
+        receivedPairs = pairs
         return try result.get()
     }
 }

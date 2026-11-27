@@ -33,11 +33,9 @@ struct QuoteRowView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A variação na precisão exibida (2 casas no percentual = 4 na fração).
     private var displayedChange: Decimal {
-        var value = quote.percentChange
-        var rounded = Decimal()
-        NSDecimalRound(&rounded, &value, 4, .plain)
-        return rounded
+        quote.percentChange.rounded(toPlaces: 4)
     }
 
     private var changeSymbol: String {
