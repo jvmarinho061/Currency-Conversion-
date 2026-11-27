@@ -1,7 +1,7 @@
 import Foundation
 
 /// Uma cotação no formato em que a AwesomeAPI a devolve em json.
-/// DTO espelha o JSON, não o domínio. A API manda todos
+/// DTO espelha o JSON, não o domínio.
 /// Declaramos só os campos usados; o `Decodable` ignora o resto.
 struct QuoteDTO: Decodable {
     let code: String
