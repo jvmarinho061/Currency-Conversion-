@@ -1,11 +1,12 @@
 import Foundation
 import Observation
 
-/// Estado e ações da Home: o conversor e a seção "De olho no câmbio".
+/// Estado e ações da Home: o conversor, os gráficos do par e a seção
+/// "De olho no câmbio".
 ///
-/// Recebe os dois casos de uso prontos no `init`. Digitar um valor **não**
-/// faz requisição: a taxa é buscada só quando o par muda, e a conversão é
-/// recalculada localmente a cada tecla.
+/// Recebe os casos de uso prontos no `init`. Digitar um valor **não**
+/// faz requisição: a taxa e o histórico são buscados só quando o par (ou o
+/// período do gráfico) muda, e a conversão é recalculada localmente a cada tecla.
 @Observable
 final class HomeViewModel {
     enum RateState: Equatable {
@@ -22,17 +23,42 @@ final class HomeViewModel {
         case failed
     }
 
+    enum HistoryState: Equatable {
+        case loading
+        case loaded(RateHistory)
+        /// Moedas iguais, ou a API não tem histórico do par em nenhum sentido.
+        case unavailable
+        case failed
+    }
+
+    enum HistoryPeriod: Int, CaseIterable, Identifiable {
+        case week = 7
+        case month = 30
+        case quarter = 90
+
+        var id: Int { rawValue }
+        var label: String { "\(rawValue) dias" }
+    }
+
+    struct HistoryQuery: Hashable {
+        let pair: CurrencyPair
+        let period: HistoryPeriod
+    }
+    static let dailyChangeCount = 7
+
     let currencies: [Currency] = Currency.supported
     var fromCurrency: Currency
     var toCurrency: Currency
-    /// O texto do campo "Você converte", exatamente como o usuário digitou.
     var amountText: String
+    var historyPeriod: HistoryPeriod = .week
 
     private(set) var rateState: RateState = .loading
     private(set) var watchlistState: WatchlistState = .loading
+    private(set) var historyState: HistoryState = .loading
 
     private let fetchExchangeRate: FetchExchangeRateUseCase
     private let fetchWatchlist: FetchWatchlistUseCase
+    private let fetchRateHistory: FetchRateHistoryUseCase
     /// Define vírgula ou ponto como separador. Injetado para os testes não
     /// dependerem do idioma do aparelho.
     private let locale: Locale
@@ -40,6 +66,7 @@ final class HomeViewModel {
     init(
         fetchExchangeRate: FetchExchangeRateUseCase,
         fetchWatchlist: FetchWatchlistUseCase,
+        fetchRateHistory: FetchRateHistoryUseCase,
         from: Currency = .usd,
         to: Currency = .brl,
         amount: Decimal = 1000,
@@ -47,6 +74,7 @@ final class HomeViewModel {
     ) {
         self.fetchExchangeRate = fetchExchangeRate
         self.fetchWatchlist = fetchWatchlist
+        self.fetchRateHistory = fetchRateHistory
         self.fromCurrency = from
         self.toCurrency = to
         self.locale = locale
@@ -80,6 +108,35 @@ final class HomeViewModel {
         convertedAmount.map { $0.formatted(Self.amountStyle(locale: locale)) }
     }
 
+    var historyQuery: HistoryQuery {
+        HistoryQuery(pair: currencyPair, period: historyPeriod)
+    }
+
+    /// Quantos fechamentos pedir: os do maior gráfico, mais um que serve de
+    /// base para a variação do primeiro dia.
+    var historyCloseCount: Int {
+        max(historyPeriod.rawValue, Self.dailyChangeCount) + 1
+    }
+
+    var history: RateHistory? {
+        if case .loaded(let history) = historyState { history } else { nil }
+    }
+
+    /// Os pontos da linha do gráfico de cotação, para o período escolhido.
+    var historyPoints: [RatePoint] {
+        history?.points(last: historyPeriod.rawValue) ?? []
+    }
+
+    /// "+1,16% em 7 dias".
+    var historyPeriodChange: Decimal? {
+        history?.change(overLast: historyPeriod.rawValue)
+    }
+
+    /// As barras do gráfico "Variação diária": sempre as mais recentes.
+    var recentDailyChanges: [RateChange] {
+        Array(history?.dailyChanges.suffix(Self.dailyChangeCount) ?? [])
+    }
+
     // MARK: - Ações
 
     func swapCurrencies() {
@@ -104,12 +161,16 @@ final class HomeViewModel {
         await fetchWatchlistQuotes()
     }
 
-    /// Pull-to-refresh: atualiza as duas partes ao mesmo tempo, mantendo o
-    /// conteúdo atual na tela até as respostas chegarem.
+    /// Busca o histórico do par e do período atuais, mostrando o carregamento.
+    func loadHistory() async {
+        historyState = .loading
+        await fetchHistory()
+    }
     func refresh() async {
         async let rate: Void = fetchRate()
+        async let history: Void = fetchHistory()
         async let watchlist: Void = fetchWatchlistQuotes()
-        _ = await (rate, watchlist)
+        _ = await (rate, history, watchlist)
     }
 
     // MARK: - Privado
@@ -140,9 +201,33 @@ final class HomeViewModel {
         }
     }
 
+    private func fetchHistory() async {
+        let query = historyQuery
+        do {
+            let history = try await fetchRateHistory.execute(
+                from: query.pair.base,
+                to: query.pair.target,
+                closes: historyCloseCount
+            )
+            guard isStillRelevant(query) else { return }
+            historyState = .loaded(history)
+        } catch ExchangeRateError.unavailable {
+            guard isStillRelevant(query) else { return }
+            historyState = .unavailable
+        } catch {
+            guard isStillRelevant(query) else { return }
+            historyState = .failed
+        }
+    }
+
     /// Uma resposta só vale se a tarefa não foi cancelada e o par ainda é o mesmo.
     private func isStillRelevant(_ pair: CurrencyPair) -> Bool {
         !Task.isCancelled && pair == currencyPair
+    }
+
+    /// O mesmo para o histórico, que também depende do período escolhido.
+    private func isStillRelevant(_ query: HistoryQuery) -> Bool {
+        !Task.isCancelled && query == historyQuery
     }
 
     private static func amountStyle(locale: Locale) -> Decimal.FormatStyle {

@@ -5,6 +5,7 @@ import Testing
 @MainActor
 struct HomeViewModelTests {
     let repository = QuoteRepositorySpy()
+    let historyRepository = RateHistoryRepositorySpy()
     /// Fixo em português do Brasil: "1.000,00", vírgula decimal.
     let locale = Locale(identifier: "pt_BR")
 
@@ -12,6 +13,7 @@ struct HomeViewModelTests {
         HomeViewModel(
             fetchExchangeRate: FetchExchangeRateUseCase(repository: repository),
             fetchWatchlist: FetchWatchlistUseCase(repository: repository),
+            fetchRateHistory: FetchRateHistoryUseCase(repository: historyRepository),
             from: from,
             to: to,
             amount: amount,
@@ -103,5 +105,70 @@ struct HomeViewModelTests {
         await viewModel.loadWatchlist()
 
         #expect(viewModel.watchlistState == .loaded(quotes))
+    }
+
+    // MARK: - Gráficos
+
+    /// `count` fechamentos de USD em BRL, subindo 0,01 por dia a partir de 5.
+    func stubHistory(count: Int) {
+        historyRepository.pointsByPair[CurrencyPair(base: .usd, target: .brl)] = (0..<count).map { day in
+            .fixture(day: day, rate: 5 + Decimal(day) / 100)
+        }
+    }
+
+    @Test func carregaOHistoricoComUmFechamentoExtraDeBase() async {
+        stubHistory(count: 8)
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+
+        await viewModel.loadHistory()
+
+        // 7 pontos na linha e 7 barras, a partir de 8 fechamentos.
+        #expect(historyRepository.requests.last?.count == 8)
+        #expect(viewModel.historyPoints.count == 7)
+        #expect(viewModel.recentDailyChanges.count == 7)
+        // De 5,01 (primeiro ponto exibido) para 5,07.
+        #expect(viewModel.historyPeriodChange == Decimal(string: "5.07")! / Decimal(string: "5.01")! - 1)
+    }
+
+    @Test func periodoMaiorPedeMaisFechamentosMasMantemSeteBarras() async {
+        stubHistory(count: 31)
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+        viewModel.historyPeriod = .month
+
+        await viewModel.loadHistory()
+
+        #expect(historyRepository.requests.last?.count == 31)
+        #expect(viewModel.historyPoints.count == 30)
+        #expect(viewModel.recentDailyChanges.count == HomeViewModel.dailyChangeCount)
+    }
+
+    @Test func inverterOuMudarOPeriodoMudaAQueryDoHistorico() {
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+        let original = viewModel.historyQuery
+
+        viewModel.swapCurrencies()
+        #expect(viewModel.historyQuery.pair == CurrencyPair(base: .brl, target: .usd))
+
+        viewModel.historyPeriod = .quarter
+        #expect(viewModel.historyQuery.period == .quarter)
+        #expect(viewModel.historyQuery != original)
+    }
+
+    @Test func historicoDeParInexistenteFicaIndisponivel() async {
+        let viewModel = makeViewModel(from: .btc, to: .jpy, amount: 1)
+
+        await viewModel.loadHistory()
+
+        #expect(viewModel.historyState == .unavailable)
+        #expect(viewModel.historyPoints.isEmpty)
+    }
+
+    @Test func falhaDeRedeMostraErroNosGraficos() async {
+        historyRepository.error = URLError(.notConnectedToInternet)
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+
+        await viewModel.loadHistory()
+
+        #expect(viewModel.historyState == .failed)
     }
 }
