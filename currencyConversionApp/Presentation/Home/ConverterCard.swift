@@ -1,14 +1,9 @@
 import SwiftUI
 
-/// O card "Conversor de moedas": valor de origem, botão de inverter e valor convertido.
-///
-/// Recebe só o que precisa (bindings, valores e uma ação), sem conhecer o
-/// ViewModel. Assim ele pode ser visto no Preview e reaproveitado sozinho.
 struct ConverterCard: View {
     @Binding var amountText: String
     @Binding var fromCurrency: Currency
     @Binding var toCurrency: Currency
-    /// O valor convertido já formatado; `nil` enquanto não há taxa.
     let convertedAmount: String?
     let isLoadingRate: Bool
     let currencies: [Currency]
@@ -27,8 +22,7 @@ struct ConverterCard: View {
             CurrencyField(
                 currency: $fromCurrency,
                 currencies: currencies,
-                symbolColor: .textSecondary,
-                background: .fieldBackground
+                symbolColor: .textSecondary
             ) {
                 TextField("0,00", text: $amountText)
                     #if os(iOS)
@@ -48,8 +42,7 @@ struct ConverterCard: View {
             CurrencyField(
                 currency: $toCurrency,
                 currencies: currencies,
-                symbolColor: .positive,
-                background: .fieldPositiveBackground
+                symbolColor: .positive
             ) {
                 Text(convertedAmount ?? "0.000,00")
                     .foregroundStyle(.positive)
@@ -90,17 +83,15 @@ struct ConverterCard: View {
     }
 }
 
-/// Um campo do conversor: símbolo da moeda, o valor (editável ou não) e o
-/// seletor de moeda à direita.
 private struct CurrencyField<Value: View>: View {
     @Binding var currency: Currency
     let currencies: [Currency]
     let symbolColor: Color
-    let background: Color
     @ViewBuilder let value: Value
 
     var body: some View {
         HStack(spacing: 12) {
+            CurrencyFlag(currency: currency)
             VStack(alignment: .leading, spacing: 6) {
                 Text(currencySymbol)
                     .font(.caption.weight(.medium))
@@ -115,7 +106,13 @@ private struct CurrencyField<Value: View>: View {
             CurrencyMenu(currency: $currency, currencies: currencies)
         }
         .padding(14)
-        .background(background, in: .rect(cornerRadius: 14))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 14)
+            shape
+                .fill(currency.themeColor.opacity(0.12))
+                .overlay { shape.strokeBorder(currency.themeColor.opacity(0.25)) }
+                .animation(.easeInOut(duration: 0.25), value: currency)
+        }
     }
 
     /// "US$", "R$", "€"... no formato do idioma do aparelho.
@@ -136,8 +133,16 @@ private struct CurrencyMenu: View {
         Menu {
             Picker("Moeda", selection: $currency) {
                 ForEach(currencies) { currency in
-                    Text("\(currency.code) · \(currency.name)")
-                        .tag(currency)
+                    Label {
+                        Text("\(currency.code) · \(currency.name)")
+                    } icon: {
+                        if let flag = currency.flag {
+                            Image(flag)
+                        } else {
+                            Image(systemName: "bitcoinsign.circle")
+                        }
+                    }
+                    .tag(currency)
                 }
             }
         } label: {
