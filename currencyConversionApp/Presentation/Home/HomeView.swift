@@ -41,12 +41,24 @@ struct HomeView: View {
                     rateSummary
                         .padding(.top, 28)
 
+                    RateChartsSection(
+                        from: viewModel.fromCurrency,
+                        to: viewModel.toCurrency,
+                        state: viewModel.historyState,
+                        points: viewModel.historyPoints,
+                        periodChange: viewModel.historyPeriodChange,
+                        dailyChanges: viewModel.recentDailyChanges,
+                        period: $viewModel.historyPeriod,
+                        onRetry: { Task { await viewModel.loadHistory() } }
+                    )
+                    .padding(.top, 24)
+
                     WatchlistSection(
                         state: viewModel.watchlistState,
                         seeAllValue: Route.quoteList,
                         onRetry: { Task { await viewModel.loadWatchlist() } }
                     )
-                    .padding(.top, 20)
+                    .padding(.top, 32)
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24)
@@ -68,9 +80,9 @@ struct HomeView: View {
                 }
             }
         }
-        // A seção carrega uma vez; a taxa, sempre que o par de moedas muda.
         .task { await viewModel.loadWatchlist() }
         .task(id: viewModel.currencyPair) { await viewModel.loadRate() }
+        .task(id: viewModel.historyQuery) { await viewModel.loadHistory() }
         .onChange(of: isAmountFocused) { _, isFocused in
             if !isFocused { viewModel.formatAmount() }
         }
@@ -140,7 +152,8 @@ struct HomeView: View {
     HomeView(
         viewModel: HomeViewModel(
             fetchExchangeRate: FetchExchangeRateUseCase(repository: repository),
-            fetchWatchlist: FetchWatchlistUseCase(repository: repository)
+            fetchWatchlist: FetchWatchlistUseCase(repository: repository),
+            fetchRateHistory: FetchRateHistoryUseCase(repository: repository)
         ),
         makeQuoteList: {
             QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: repository)))

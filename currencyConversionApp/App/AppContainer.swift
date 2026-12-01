@@ -5,12 +5,13 @@ import SwiftUI
 ///
 /// Fluxo: URLSession → AwesomeAPIQuoteRepository → casos de uso → ViewModels → Views
 final class AppContainer {
-    // Criado uma vez e compartilhado, para que o cache de pares disponíveis
-    // dure enquanto o app estiver aberto.
-    private let quoteRepository: any CurrencyQuoteRepository
+    // Uma única instância, entregue como os dois contratos do domínio
+    // (cotações e histórico), para que o cache de pares disponíveis seja
+    // compartilhado e dure enquanto o app estiver aberto.
+    private let awesomeAPI: AwesomeAPIQuoteRepository
 
     init(httpClient: any HTTPClient = URLSession.shared) {
-        quoteRepository = AwesomeAPIQuoteRepository(httpClient: httpClient)
+        awesomeAPI = AwesomeAPIQuoteRepository(httpClient: httpClient)
     }
 
     func makeMainView() -> MainTabView {
@@ -19,8 +20,9 @@ final class AppContainer {
 
     private func makeHomeView() -> HomeView {
         let viewModel = HomeViewModel(
-            fetchExchangeRate: FetchExchangeRateUseCase(repository: quoteRepository),
-            fetchWatchlist: FetchWatchlistUseCase(repository: quoteRepository)
+            fetchExchangeRate: FetchExchangeRateUseCase(repository: awesomeAPI),
+            fetchWatchlist: FetchWatchlistUseCase(repository: awesomeAPI),
+            fetchRateHistory: FetchRateHistoryUseCase(repository: awesomeAPI)
         )
         // A Home recebe uma "fábrica" da lista: sabe abri-la, mas não sabe
         // montá-la. A montagem continua concentrada aqui.
@@ -28,6 +30,6 @@ final class AppContainer {
     }
 
     private func makeQuoteListView() -> QuoteListView {
-        QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: quoteRepository)))
+        QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: awesomeAPI)))
     }
 }

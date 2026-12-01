@@ -62,11 +62,7 @@ struct ConverterCard: View {
         }
         .padding(20)
         .padding(.bottom, 20)
-        .background(.white, in: .rect(cornerRadius: 24))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24)
-                .strokeBorder(.cardBorder)
-        }
+        .cardStyle(cornerRadius: 24)
     }
 
     private func label(_ text: LocalizedStringKey) -> some View {

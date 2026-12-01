@@ -5,7 +5,10 @@ import Foundation
 /// consultamos a lista de pares disponíveis e pedimos só os que existem.
 /// Essa é uma limitação desta fonte de dados, não uma regra de negócio,
 /// então fica aqui e não no domínio.
-final class AwesomeAPIQuoteRepository: CurrencyQuoteRepository {
+///
+/// É o adaptador da AwesomeAPI para dois contratos do domínio, cotações e
+/// histórico, que assim compartilham o cache da lista de pares.
+final class AwesomeAPIQuoteRepository: CurrencyQuoteRepository, RateHistoryRepository {
     private let httpClient: any HTTPClient
     private let decoder = JSONDecoder()
 
@@ -31,6 +34,15 @@ final class AwesomeAPIQuoteRepository: CurrencyQuoteRepository {
             guard let pair = pairsByKey["\(dto.code)-\(dto.codein)"] else { return nil }
             return try dto.toDomain(base: pair.base, target: pair.target)
         }
+    }
+
+    func dailyRates(for pair: CurrencyPair, count: Int) async throws -> [RatePoint] {
+        let key = Self.key(for: pair)
+        guard try await loadAvailablePairs().contains(key) else { return [] }
+        let response: [DailyQuoteDTO] = try await get(.daily(pair: key, count: count))
+        return try response
+            .map { try $0.toDomain() }
+            .sorted { $0.date < $1.date }
     }
 
     // MARK: - Privado
