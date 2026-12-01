@@ -13,6 +13,8 @@ struct HomeView: View {
 
     @State private var viewModel: HomeViewModel
     @FocusState private var isAmountFocused: Bool
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var path: [Route] = []
     private let makeQuoteList: () -> QuoteListView
 
     init(viewModel: HomeViewModel, makeQuoteList: @escaping () -> QuoteListView) {
@@ -21,7 +23,50 @@ struct HomeView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        // A coluna da Home é sempre a mesma view; só a lista ao lado entra e
+        // sai. Assim, abrir ou fechar o aparelho não recria a Home.
+        HStack(spacing: 0) {
+            homeColumn
+                .frame(maxWidth: .infinity)
+
+            if showsQuoteListBeside {
+                Rectangle()
+                    .fill(.cardBorder)
+                    .frame(width: 1)
+                    .ignoresSafeArea()
+
+                // A `QuoteListView` não tem `NavigationStack` próprio; aqui ela
+                // precisa de um para mostrar o título e o seletor de moeda.
+                NavigationStack {
+                    makeQuoteList()
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        // A seção carrega uma vez; a taxa, sempre que o par de moedas muda;
+        // os gráficos, sempre que o par ou o período mudam. O SwiftUI cancela
+        // a carga anterior sozinho quando o `id` muda.
+        .task { await viewModel.loadWatchlist() }
+        .task(id: viewModel.currencyPair) { await viewModel.loadRate() }
+        .task(id: viewModel.historyQuery) { await viewModel.loadHistory() }
+        .onChange(of: isAmountFocused) { _, isFocused in
+            if !isFocused { viewModel.formatAmount() }
+        }
+        // Se "Ver todas" estava aberto e o aparelho foi aberto, a lista já
+        // aparece ao lado: fecha a cópia empilhada para não mostrá-la duas vezes.
+        .onChange(of: showsQuoteListBeside) { _, isBeside in
+            if isBeside { path.removeAll() }
+        }
+    }
+
+    /// Com a tela larga (iPhone Duo aberto, iPad), a lista de cotações aparece
+    /// ao lado da Home, em vez de ser aberta pelo "Ver todas".
+    private var showsQuoteListBeside: Bool {
+        horizontalSizeClass == .regular
+    }
+
+    private var homeColumn: some View {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header
@@ -53,12 +98,15 @@ struct HomeView: View {
                     )
                     .padding(.top, 24)
 
-                    WatchlistSection(
-                        state: viewModel.watchlistState,
-                        seeAllValue: Route.quoteList,
-                        onRetry: { Task { await viewModel.loadWatchlist() } }
-                    )
-                    .padding(.top, 32)
+                    // Com a lista completa ao lado, esta seção seria repetida.
+                    if !showsQuoteListBeside {
+                        WatchlistSection(
+                            state: viewModel.watchlistState,
+                            seeAllValue: Route.quoteList,
+                            onRetry: { Task { await viewModel.loadWatchlist() } }
+                        )
+                        .padding(.top, 32)
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 24)
@@ -79,12 +127,6 @@ struct HomeView: View {
                 case .quoteList: makeQuoteList()
                 }
             }
-        }
-        .task { await viewModel.loadWatchlist() }
-        .task(id: viewModel.currencyPair) { await viewModel.loadRate() }
-        .task(id: viewModel.historyQuery) { await viewModel.loadHistory() }
-        .onChange(of: isAmountFocused) { _, isFocused in
-            if !isFocused { viewModel.formatAmount() }
         }
     }
 
@@ -147,7 +189,7 @@ struct HomeView: View {
 }
 
 #if DEBUG
-#Preview {
+#Preview("Fechado") {
     let repository = PreviewQuoteRepository()
     HomeView(
         viewModel: HomeViewModel(
@@ -159,5 +201,20 @@ struct HomeView: View {
             QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: repository)))
         }
     )
+}
+
+#Preview("Aberto (duas telas)", traits: .landscapeLeft) {
+    let repository = PreviewQuoteRepository()
+    HomeView(
+        viewModel: HomeViewModel(
+            fetchExchangeRate: FetchExchangeRateUseCase(repository: repository),
+            fetchWatchlist: FetchWatchlistUseCase(repository: repository),
+            fetchRateHistory: FetchRateHistoryUseCase(repository: repository)
+        ),
+        makeQuoteList: {
+            QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: repository)))
+        }
+    )
+    .environment(\.horizontalSizeClass, .regular)
 }
 #endif

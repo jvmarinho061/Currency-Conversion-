@@ -64,6 +64,8 @@ The app uses Clean Architecture with dependencies pointing inward: `Presentation
     - **Periods:** the line chart uses the selected `HistoryPeriod` (7, 30 or 90 closes). The daily-change bars always show the last `HomeViewModel.dailyChangeCount` (7) closes.
     - **Requests:** one request serves both charts, for `max(period, 7) + 1` closes. The extra close is the baseline for the first daily change.
     - **Drawing:** charts use Swift Charts with an index-based x axis, so weekends leave no gaps. Lines use `.interpolationMethod(.monotone)`, which is smooth without overshooting real values. Values are converted with `Decimal.doubleValue` only at the moment of plotting.
+  - **Wide screens:** when `horizontalSizeClass == .regular` (iPhone Duo opened, iPad), `HomeView` shows the Home column and a `QuoteListView` side by side, in two equal halves so the split matches the Duo's fold. It also hides "De olho no câmbio" there, since it would duplicate the list. With `.compact` (Duo closed, regular iPhones) it keeps the single column. The Home column stays the same view in both layouts, so opening or closing the device keeps its state. A pushed "Ver todas" is popped when the layout widens.
+    - **Checking the Duo:** `simctl` can't open the Duo's hinge, so check the open layout in the Simulator's own UI or on an iPad running iOS 27.2.
 - **App/AppContainer** is the composition root and the only place that knows concrete types. Views never build their dependencies. For example, `HomeView` receives a `makeQuoteList` factory closure and pushes it through its own `NavigationStack` with a `Route` enum. `QuoteListView` has no `NavigationStack` of its own.
 
 ## Conventions
