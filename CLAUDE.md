@@ -82,3 +82,21 @@ The app uses Clean Architecture with dependencies pointing inward: `Presentation
   - **`CurrencyQuote.fixture(...)`:** builds test data.
   - **JSON samples:** the repository tests embed trimmed copies of real AwesomeAPI responses.
 - **Unfinished tabs:** the "Favoritas" and "Histórico" tabs in `MainTabView` are placeholders that show "Em breve".
+
+## Known console noise
+
+When you run the app from Xcode, opening or closing **any** `Menu` logs these messages: the converter's currency pickers, the chart's period selector, and the toolbar picker in "Ver todas".
+
+```
+[UILog] Called -[UIContextMenuInteraction updateVisibleMenuWithBlock:] while no context menu is visible. This won't do anything.
+[DebugAssertion] Decomposition of 'bounds' / 'position' was requested on layer (delegate UIViewInProcessLayerAnimationCoordinator) while a composite animation is already running on it.
+```
+
+They are internal UIKit debug warnings from the iOS 26/27 animation that morphs a menu out of its button and back. They are not app bugs. The system-styled toolbar menu logs them too, and actions that change app state, such as swap, reloads or typing, never do. They only appear when `os_log` is mirrored to the console, as Xcode does with `OS_ACTIVITY_DT_MODE`.
+
+To deal with them:
+- Leave them alone. Don't replace `Menu { Picker }` just to silence them.
+- Don't set `OS_ACTIVITY_MODE=disable`, because that hides every log.
+- To declutter the Xcode console, use **Hide Similar Items** or the filter `-DebugAssertion`.
+
+`Lexicon creation for pt_BR failed`, logged when a text field gets focus, is also simulator-only noise. The simulator lacks the pt-BR keyboard dictionary.
