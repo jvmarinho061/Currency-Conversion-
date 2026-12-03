@@ -124,7 +124,7 @@ struct RateEvolutionCard: View {
                     Circle()
                         .fill(Color.positive)
                         .frame(width: 7, height: 7)
-                        .overlay { Circle().stroke(.white, lineWidth: 2) }
+                        .overlay { Circle().stroke(.cardBackground, lineWidth: 2) }
                 }
             }
         }

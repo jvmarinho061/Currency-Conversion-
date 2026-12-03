@@ -73,6 +73,7 @@ struct ConverterCard: View {
             Button(action: onSwap) {
                 Image(systemName: "arrow.left.arrow.right")
                     .font(.body.weight(.semibold))
+                    .foregroundStyle(.cardBackground)
                     .padding(.horizontal, 2)
             }
             .buttonStyle(.borderedProminent)
@@ -124,7 +125,7 @@ private struct CurrencyField<Value: View>: View {
     }
 }
 
-/// A pílula branca "USD ⌄" que abre a lista de moedas.
+/// A pílula "USD ⌄" que abre a lista de moedas.
 private struct CurrencyMenu: View {
     @Binding var currency: Currency
     let currencies: [Currency]
@@ -156,7 +157,7 @@ private struct CurrencyMenu: View {
             .foregroundStyle(.textPrimary)
             .padding(.horizontal, 13)
             .frame(width: 90, height: 36)
-            .background(.white, in: .capsule)
+            .background(.cardBackground, in: .capsule)
         }
         .accessibilityLabel("Moeda: \(currency.name)")
     }

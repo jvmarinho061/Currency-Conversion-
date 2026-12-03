@@ -6,6 +6,7 @@ import SwiftUI
 /// funcionalidades de verdade.
 struct MainTabView: View {
     let home: HomeView
+    let themeViewModel: ThemeViewModel
 
     var body: some View {
         TabView {
@@ -21,9 +22,17 @@ struct MainTabView: View {
         }
         // A cor de destaque do Figma (links, aba ativa), herdada por todas as telas.
         .tint(.positive)
-        // O design só define cores claras. Até existir um tema escuro,
-        // o app fica no modo claro para não misturar os dois.
-        .preferredColorScheme(.light)
+        // As cores dos assets têm versão clara e escura; o sistema troca sozinho.
+        .preferredColorScheme(preferredColorScheme)
+    }
+
+    /// `nil` (nenhuma escolha ainda) deixa o app seguir o modo do aparelho.
+    private var preferredColorScheme: ColorScheme? {
+        switch themeViewModel.theme {
+        case .light: .light
+        case .dark: .dark
+        case nil: nil
+        }
     }
 
     private func comingSoon(systemImage: String, description: String) -> some View {

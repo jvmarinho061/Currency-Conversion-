@@ -16,10 +16,16 @@ struct HomeView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var path: [Route] = []
     private let makeQuoteList: () -> QuoteListView
+    private let onSelectTheme: (AppTheme) -> Void
 
-    init(viewModel: HomeViewModel, makeQuoteList: @escaping () -> QuoteListView) {
+    init(
+        viewModel: HomeViewModel,
+        makeQuoteList: @escaping () -> QuoteListView,
+        onSelectTheme: @escaping (AppTheme) -> Void
+    ) {
         _viewModel = State(initialValue: viewModel)
         self.makeQuoteList = makeQuoteList
+        self.onSelectTheme = onSelectTheme
     }
 
     var body: some View {
@@ -132,10 +138,14 @@ struct HomeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("câmbio.")
-                .font(.title2.bold())
-                .foregroundStyle(.brand)
-                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Text("câmbio.")
+                    .font(.title2.bold())
+                    .foregroundStyle(.brand)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                ThemeToggleButton(onSelect: onSelectTheme)
+            }
 
             Text("O mundo na sua moeda.")
                 .font(.title2.weight(.semibold))
@@ -199,7 +209,8 @@ struct HomeView: View {
         ),
         makeQuoteList: {
             QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: repository)))
-        }
+        },
+        onSelectTheme: { _ in }
     )
 }
 
@@ -213,7 +224,8 @@ struct HomeView: View {
         ),
         makeQuoteList: {
             QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: repository)))
-        }
+        },
+        onSelectTheme: { _ in }
     )
     .environment(\.horizontalSizeClass, .regular)
 }

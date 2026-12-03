@@ -13,6 +13,7 @@ struct QuoteListView: View {
 
     var body: some View {
         content
+            .background(.appBackground)
             .navigationTitle("Cotações")
             .toolbar { currencyPicker }
             .task(id: viewModel.selectedCurrency) {
@@ -43,8 +44,11 @@ struct QuoteListView: View {
             } description: {
                 Text("Verifique sua conexão e tente novamente.")
             } actions: {
-                Button("Tentar novamente") {
+                Button {
                     Task { await viewModel.load() }
+                } label: {
+                    Text("Tentar novamente")
+                        .foregroundStyle(.cardBackground)
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -57,6 +61,7 @@ struct QuoteListView: View {
                 ForEach(quotes) { quote in
                     QuoteRowView(quote: quote)
                 }
+                .listRowBackground(Color.cardBackground)
             } header: {
                 Text("1 \(viewModel.selectedCurrency.name) vale")
             } footer: {
@@ -65,6 +70,8 @@ struct QuoteListView: View {
                 }
             }
         }
+        // Troca o fundo do sistema pelo do app, que fica igual ao da Home ao lado.
+        .scrollContentBackground(.hidden)
         .refreshable {
             await viewModel.refresh()
         }
