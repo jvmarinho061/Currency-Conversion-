@@ -38,7 +38,9 @@ final class AppContainer {
         return HomeView(
             viewModel: viewModel,
             makeQuoteList: makeQuoteListView,
-            onSelectTheme: themeViewModel.select
+            onSelectTheme: { [themeViewModel] theme in
+                ThemeTransition.perform { themeViewModel.select(theme) }
+            }
         )
     }
 

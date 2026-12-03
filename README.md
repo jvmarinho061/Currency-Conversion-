@@ -44,6 +44,7 @@ Dependencies point inward. `Domain` imports only `Foundation`, so the conversion
 - **Color follows the rounded number.** Color and arrow come from `percentChange.rounded(toPlaces: 4)`, so a change displayed as `0.00%` is never painted red.
 - **Late responses are dropped.** View models check `Task.isCancelled` and whether the pair or period is still the current one before writing state. `.task(id:)` keys reloads on the pair and on the chart period.
 - **`Locale` is injected.** `HomeViewModel` takes a `Locale` for parsing and formatting; the tests pin it to `pt_BR` and assert on `"1.000,00"`.
+- **Theme changes cross-dissolve.** `preferredColorScheme` and the asset catalog's dynamic colors aren't animatable, so `ThemeTransition` snapshots the window and fades the old appearance out over the new one with UIKit; Reduce Motion skips the animation.
 - **Two `pctChange` details.** The API's percentage is divided by 100, and every string number is parsed with `en_US_POSIX`; a non-numeric value throws instead of being silently dropped.
 - **Charts use an index-based x axis**, so weekends leave no gaps, with `.interpolationMethod(.monotone)` for smoothness without overshooting real values.
 
