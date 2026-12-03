@@ -66,6 +66,7 @@ The app uses Clean Architecture with dependencies pointing inward: `Presentation
     - **Drawing:** charts use Swift Charts with an index-based x axis, so weekends leave no gaps. Lines use `.interpolationMethod(.monotone)`, which is smooth without overshooting real values. Values are converted with `Decimal.doubleValue` only at the moment of plotting.
   - **Wide screens:** when `horizontalSizeClass == .regular` (iPhone Duo opened, iPad), `HomeView` shows the Home column and a `QuoteListView` side by side, in two equal halves so the split matches the Duo's fold. It also hides "De olho no câmbio" there, since it would duplicate the list. With `.compact` (Duo closed, regular iPhones) it keeps the single column. The Home column stays the same view in both layouts, so opening or closing the device keeps its state. A pushed "Ver todas" is popped when the layout widens.
     - **Checking the Duo:** `simctl` can't open the Duo's hinge, so check the open layout in the Simulator's own UI or on an iPad running iOS 27.2.
+  - **Theme:** `ThemeViewModel` holds the chosen `AppTheme`, saved through `ThemeRepository` (`UserDefaults`). `nil` means no choice yet, so the app follows the device. `MainTabView` applies it with `.preferredColorScheme`, and `HomeView` only receives an `onSelectTheme` closure for its `ThemeToggleButton`. `AppContainer` keeps a single `ThemeViewModel` so both refer to the same one.
 - **App/AppContainer** is the composition root and the only place that knows concrete types. Views never build their dependencies. For example, `HomeView` receives a `makeQuoteList` factory closure and pushes it through its own `NavigationStack` with a `Route` enum. `QuoteListView` has no `NavigationStack` of its own.
 
 ## Conventions
@@ -74,8 +75,8 @@ The app uses Clean Architecture with dependencies pointing inward: `Presentation
   - **Colors and arrows:** decide the color or arrow for a change from the rounded value the screen shows, `percentChange.rounded(toPlaces: 4)`. That way a change displayed as 0.00% isn't colored red.
   - **Locale:** `HomeViewModel` takes a `Locale` for parsing and formatting, and tests pin it to `pt_BR`, as in `"1.000,00"`.
 - **Language:** identifiers are in English. Doc comments, UI strings and test function names are in Brazilian Portuguese, with test names written as camelCase descriptions such as `converteComATaxaCarregada`. Keep that split.
-- **Colors:** use the named colors in `Assets.xcassets/Colors` through the generated asset symbols (`.brand`, `.positive`, `.textPrimary`, `.appBackground`, `.chartLabel`, …) rather than literal colors. The app forces light mode because the design has no dark palette.
-- **Cards:** use `.cardStyle(cornerRadius:)` from `Presentation/Shared` for the white, bordered card look. The converter uses a radius of 24 and the charts use 20.
+- **Colors:** use the named colors in `Assets.xcassets/Colors` through the generated asset symbols (`.brand`, `.positive`, `.textPrimary`, `.appBackground`, `.chartLabel`, …) rather than literal colors. Every color has a light and a dark variant, so a new colorset needs both. For card surfaces, and for content on top of a `.brand` or `.positive` fill, use `.cardBackground` instead of `.white`.
+- **Cards:** use `.cardStyle(cornerRadius:)` from `Presentation/Shared` for the bordered card look. The converter uses a radius of 24 and the charts use 20.
 - **Previews:** use `PreviewQuoteRepository`, which is wrapped in `#if DEBUG` like the previews that depend on it.
 - **Tests:** they use Swift Testing (`@Test`, `#expect`, `#require`), not XCTest.
   - **`QuoteRepositorySpy`:** test double for use cases and view models. It records `receivedPairs` and `callCount`.
