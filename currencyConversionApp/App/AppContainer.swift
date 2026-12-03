@@ -10,12 +10,21 @@ final class AppContainer {
     // compartilhado e dure enquanto o app estiver aberto.
     private let awesomeAPI: AwesomeAPIQuoteRepository
 
-    init(httpClient: any HTTPClient = URLSession.shared) {
+    // Também única: a Home altera o tema e a `MainTabView` o aplica.
+    private let themeViewModel: ThemeViewModel
+
+    init(httpClient: any HTTPClient = URLSession.shared, defaults: UserDefaults = .standard) {
         awesomeAPI = AwesomeAPIQuoteRepository(httpClient: httpClient)
+
+        let themeRepository = UserDefaultsThemeRepository(defaults: defaults)
+        themeViewModel = ThemeViewModel(
+            loadTheme: LoadThemeUseCase(repository: themeRepository),
+            saveTheme: SaveThemeUseCase(repository: themeRepository)
+        )
     }
 
     func makeMainView() -> MainTabView {
-        MainTabView(home: makeHomeView())
+        MainTabView(home: makeHomeView(), themeViewModel: themeViewModel)
     }
 
     private func makeHomeView() -> HomeView {
@@ -26,7 +35,11 @@ final class AppContainer {
         )
         // A Home recebe uma "fábrica" da lista: sabe abri-la, mas não sabe
         // montá-la. A montagem continua concentrada aqui.
-        return HomeView(viewModel: viewModel, makeQuoteList: makeQuoteListView)
+        return HomeView(
+            viewModel: viewModel,
+            makeQuoteList: makeQuoteListView,
+            onSelectTheme: themeViewModel.select
+        )
     }
 
     private func makeQuoteListView() -> QuoteListView {
