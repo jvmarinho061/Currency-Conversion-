@@ -6,6 +6,7 @@ import Testing
 struct HomeViewModelTests {
     let repository = QuoteRepositorySpy()
     let historyRepository = RateHistoryRepositorySpy()
+    let favorites = FavoritesStore.fixture()
     /// Fixo em português do Brasil: "1.000,00", vírgula decimal.
     let locale = Locale(identifier: "pt_BR")
 
@@ -14,6 +15,7 @@ struct HomeViewModelTests {
             fetchExchangeRate: FetchExchangeRateUseCase(repository: repository),
             fetchWatchlist: FetchWatchlistUseCase(repository: repository),
             fetchRateHistory: FetchRateHistoryUseCase(repository: historyRepository),
+            favorites: favorites,
             from: from,
             to: to,
             amount: amount,
@@ -105,6 +107,65 @@ struct HomeViewModelTests {
         await viewModel.loadWatchlist()
 
         #expect(viewModel.watchlistState == .loaded(quotes))
+    }
+
+    // MARK: - Favoritas
+
+    @Test func favoritarGuardaOParEOValorDigitado() {
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+        viewModel.amountText = "1.250,50"
+
+        viewModel.toggleFavorite()
+
+        #expect(viewModel.isFavorite)
+        #expect(favorites.favorites == [.fixture(from: .usd, to: .brl, amount: Decimal(string: "1250.5")!)])
+    }
+
+    @Test func favoritarDeNovoRemove() {
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+
+        viewModel.toggleFavorite()
+        viewModel.toggleFavorite()
+
+        #expect(!viewModel.isFavorite)
+        #expect(favorites.favorites.isEmpty)
+    }
+
+    @Test func mudarOValorOuInverterApagaAEstrela() {
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+        viewModel.toggleFavorite()
+
+        viewModel.amountText = "999"
+        #expect(!viewModel.isFavorite)
+
+        viewModel.amountText = "1000"
+        #expect(viewModel.isFavorite)
+
+        viewModel.swapCurrencies()
+        #expect(!viewModel.isFavorite)
+    }
+
+    @Test(arguments: ["12,345", "12,355", "0,999"])
+    func continuaFavoritaDepoisDeFormatarOValor(texto: String) {
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+        viewModel.amountText = texto
+        viewModel.toggleFavorite()
+
+        viewModel.formatAmount()
+
+        #expect(viewModel.isFavorite)
+    }
+
+    @Test(arguments: ["", "abc", "0", "0,001"])
+    func valorVazioInvalidoOuZeroNaoPodeSerFavoritado(texto: String) {
+        let viewModel = makeViewModel(from: .usd, to: .brl, amount: 1000)
+        viewModel.amountText = texto
+
+        viewModel.toggleFavorite()
+
+        #expect(viewModel.favoriteConversion == nil)
+        #expect(!viewModel.isFavorite)
+        #expect(favorites.favorites.isEmpty)
     }
 
     // MARK: - Gráficos
