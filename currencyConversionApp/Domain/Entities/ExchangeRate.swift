@@ -9,7 +9,7 @@ struct ExchangeRate: Equatable {
     let to: Currency
     /// Quanto 1 unidade de `from` vale em `to`.
     let rate: Decimal
-    let updatedAt: Date
+    let updatedAt: Date?
 
     /// A regra da conversão mora no domínio, testável sem tela e sem rede.
     func convert(_ amount: Decimal) -> Decimal {
