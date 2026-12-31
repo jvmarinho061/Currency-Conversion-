@@ -8,13 +8,26 @@ struct ConverterCard: View {
     let isLoadingRate: Bool
     let currencies: [Currency]
     let onSwap: () -> Void
+    let isFavorite: Bool
+    /// Falso quando o valor digitado não pode ser guardado (vazio ou inválido).
+    let canFavorite: Bool
+    let onToggleFavorite: () -> Void
     var amountFocus: FocusState<Bool>.Binding
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Conversor de moedas")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.textPrimary)
+            HStack {
+                Text("Conversor de moedas")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.textPrimary)
+                Spacer()
+                FavoriteButton(isFavorite: isFavorite, onToggle: onToggleFavorite)
+                    .disabled(!canFavorite)
+                    // A área de toque tem 44 pt, mas não aumenta a altura da
+                    // linha, e a estrela alinha com a borda dos campos.
+                    .padding(.vertical, -12)
+                    .padding(.trailing, -12)
+            }
 
             label("Você converte")
                 .padding(.top, 16)
@@ -167,6 +180,7 @@ private struct CurrencyMenu: View {
     @Previewable @State var amount = "1.000,00"
     @Previewable @State var from = Currency.usd
     @Previewable @State var to = Currency.brl
+    @Previewable @State var isFavorite = false
     @Previewable @FocusState var focused: Bool
 
     ConverterCard(
@@ -177,6 +191,9 @@ private struct CurrencyMenu: View {
         isLoadingRate: false,
         currencies: Currency.supported,
         onSwap: { (from, to) = (to, from) },
+        isFavorite: isFavorite,
+        canFavorite: true,
+        onToggleFavorite: { isFavorite.toggle() },
         amountFocus: $focused
     )
     .padding()
