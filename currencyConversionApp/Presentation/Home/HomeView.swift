@@ -5,25 +5,24 @@ import SwiftUI
 /// Monta as partes (cabeçalho, conversor, taxa, "De olho no câmbio") e liga
 /// cada uma ao ViewModel. Não sabe de onde vêm os dados nem como a lista de
 /// cotações é criada: recebe uma função que a fabrica.
-struct HomeView: View {
-    /// Destinos que a Home pode abrir no `NavigationStack`.
-    enum Route: Hashable {
-        case quoteList
-    }
 
+struct HomeView: View {
     @State private var viewModel: HomeViewModel
     @FocusState private var isAmountFocused: Bool
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @State private var path: [Route] = []
+    @State private var isQuoteListPresented = false
+    private let ownsNavigationStack: Bool
     private let makeQuoteList: () -> QuoteListView
     private let onSelectTheme: (AppTheme) -> Void
 
     init(
         viewModel: HomeViewModel,
+        ownsNavigationStack: Bool = true,
         makeQuoteList: @escaping () -> QuoteListView,
         onSelectTheme: @escaping (AppTheme) -> Void
     ) {
         _viewModel = State(initialValue: viewModel)
+        self.ownsNavigationStack = ownsNavigationStack
         self.makeQuoteList = makeQuoteList
         self.onSelectTheme = onSelectTheme
     }
@@ -32,7 +31,7 @@ struct HomeView: View {
         // A coluna da Home é sempre a mesma view; só a lista ao lado entra e
         // sai. Assim, abrir ou fechar o aparelho não recria a Home.
         HStack(spacing: 0) {
-            homeColumn
+            navigableHomeColumn
                 .frame(maxWidth: .infinity)
 
             if showsQuoteListBeside {
@@ -41,12 +40,8 @@ struct HomeView: View {
                     .frame(width: 1)
                     .ignoresSafeArea()
 
-                // A `QuoteListView` não tem `NavigationStack` próprio; aqui ela
-                // precisa de um para mostrar o título e o seletor de moeda.
-                NavigationStack {
-                    makeQuoteList()
-                }
-                .frame(maxWidth: .infinity)
+                quoteListBeside
+                    .frame(maxWidth: .infinity)
             }
         }
         // A seção carrega uma vez; a taxa, sempre que o par de moedas muda;
@@ -58,11 +53,6 @@ struct HomeView: View {
         .onChange(of: isAmountFocused) { _, isFocused in
             if !isFocused { viewModel.formatAmount() }
         }
-        // Se "Ver todas" estava aberto e o aparelho foi aberto, a lista já
-        // aparece ao lado: fecha a cópia empilhada para não mostrá-la duas vezes.
-        .onChange(of: showsQuoteListBeside) { _, isBeside in
-            if isBeside { path.removeAll() }
-        }
     }
 
     /// Com a tela larga (iPhone Duo aberto, iPad), a lista de cotações aparece
@@ -71,68 +61,97 @@ struct HomeView: View {
         horizontalSizeClass == .regular
     }
 
+    /// A `QuoteListView` não tem `NavigationStack` próprio. Na raiz, ela ganha um
+    /// para mostrar o título e o seletor de moeda. Empilhada, usa a barra da tela:
+    /// um `NavigationStack` dentro de outro impede o SwiftUI de abrir a tela.
+    @ViewBuilder
+    private var quoteListBeside: some View {
+        if ownsNavigationStack {
+            NavigationStack {
+                makeQuoteList()
+            }
+        } else {
+            makeQuoteList()
+                // Centralizado na barra, o título ficaria sobre a divisória.
+                .toolbar(removing: .title)
+        }
+    }
+
+    @ViewBuilder
+    private var navigableHomeColumn: some View {
+        if ownsNavigationStack {
+            NavigationStack {
+                homeColumn
+                    // O cabeçalho "câmbio." faz o papel da barra de navegação.
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+        } else {
+            // Empilhada, a barra fica visível por causa do botão de voltar.
+            homeColumn
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
     private var homeColumn: some View {
-        NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                header
 
-                    ConverterCard(
-                        amountText: $viewModel.amountText,
-                        fromCurrency: $viewModel.fromCurrency,
-                        toCurrency: $viewModel.toCurrency,
-                        convertedAmount: viewModel.formattedConvertedAmount,
-                        isLoadingRate: viewModel.rateState == .loading,
-                        currencies: viewModel.currencies,
-                        onSwap: { withAnimation { viewModel.swapCurrencies() } },
-                        amountFocus: $isAmountFocused
+                ConverterCard(
+                    amountText: $viewModel.amountText,
+                    fromCurrency: $viewModel.fromCurrency,
+                    toCurrency: $viewModel.toCurrency,
+                    convertedAmount: viewModel.formattedConvertedAmount,
+                    isLoadingRate: viewModel.rateState == .loading,
+                    currencies: viewModel.currencies,
+                    onSwap: { withAnimation { viewModel.swapCurrencies() } },
+                    isFavorite: viewModel.isFavorite,
+                    canFavorite: viewModel.favoriteConversion != nil,
+                    onToggleFavorite: { withAnimation { viewModel.toggleFavorite() } },
+                    amountFocus: $isAmountFocused
+                )
+                .padding(.top, 20)
+
+                rateSummary
+                    .padding(.top, 28)
+
+                RateChartsSection(
+                    from: viewModel.fromCurrency,
+                    to: viewModel.toCurrency,
+                    state: viewModel.historyState,
+                    points: viewModel.historyPoints,
+                    periodChange: viewModel.historyPeriodChange,
+                    dailyChanges: viewModel.recentDailyChanges,
+                    period: $viewModel.historyPeriod,
+                    onRetry: { Task { await viewModel.loadHistory() } }
+                )
+                .padding(.top, 24)
+
+                // Com a lista completa ao lado, esta seção seria repetida.
+                if !showsQuoteListBeside {
+                    WatchlistSection(
+                        state: viewModel.watchlistState,
+                        onSeeAll: { isQuoteListPresented = true },
+                        onRetry: { Task { await viewModel.loadWatchlist() } }
                     )
-                    .padding(.top, 20)
-
-                    rateSummary
-                        .padding(.top, 28)
-
-                    RateChartsSection(
-                        from: viewModel.fromCurrency,
-                        to: viewModel.toCurrency,
-                        state: viewModel.historyState,
-                        points: viewModel.historyPoints,
-                        periodChange: viewModel.historyPeriodChange,
-                        dailyChanges: viewModel.recentDailyChanges,
-                        period: $viewModel.historyPeriod,
-                        onRetry: { Task { await viewModel.loadHistory() } }
-                    )
-                    .padding(.top, 24)
-
-                    // Com a lista completa ao lado, esta seção seria repetida.
-                    if !showsQuoteListBeside {
-                        WatchlistSection(
-                            state: viewModel.watchlistState,
-                            seeAllValue: Route.quoteList,
-                            onRetry: { Task { await viewModel.loadWatchlist() } }
-                        )
-                        .padding(.top, 32)
-                    }
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, 24)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(.appBackground)
-            .refreshable { await viewModel.refresh() }
-            // O cabeçalho "câmbio." faz o papel da barra de navegação.
-            .toolbar(.hidden, for: .navigationBar)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("OK") { isAmountFocused = false }
+                    .padding(.top, 32)
                 }
             }
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .quoteList: makeQuoteList()
-                }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(.appBackground)
+        .refreshable { await viewModel.refresh() }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("OK") { isAmountFocused = false }
             }
+        }
+        .navigationDestination(isPresented: $isQuoteListPresented) {
+            makeQuoteList()
+                .modifier(DismissOnRegularWidth())
         }
     }
 
@@ -174,9 +193,11 @@ struct HomeView: View {
                 Text("1 \(rate.from.code) = \(rate.rate, format: .currency(code: rate.to.code).precision(.fractionLength(2...4)))")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.positive)
-                Text("•  Atualizado às \(rate.updatedAt, format: .dateTime.hour().minute())")
-                    .font(.caption)
-                    .foregroundStyle(.textSecondary)
+                if let updatedAt = rate.updatedAt {
+                    Text("•  Atualizado às \(updatedAt, format: .dateTime.hour().minute())")
+                        .font(.caption)
+                        .foregroundStyle(.textSecondary)
+                }
             }
 
         case .unavailable:
@@ -198,6 +219,23 @@ struct HomeView: View {
     }
 }
 
+/// Fecha o "Ver todas" quando a tela fica larga: a lista já aparece ao lado, e a
+/// cópia empilhada a mostraria duas vezes.
+///
+/// Quem observa a largura é a própria tela empilhada. O SwiftUI não atualiza uma
+/// tela coberta por outra, então a Home aberta por uma favorita, que fica embaixo
+/// da lista, só saberia da mudança depois de o usuário voltar.
+private struct DismissOnRegularWidth: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content.onChange(of: horizontalSizeClass) { _, newValue in
+            if newValue == .regular { dismiss() }
+        }
+    }
+}
+
 #if DEBUG
 #Preview("Fechado") {
     let repository = PreviewQuoteRepository()
@@ -205,7 +243,8 @@ struct HomeView: View {
         viewModel: HomeViewModel(
             fetchExchangeRate: FetchExchangeRateUseCase(repository: repository),
             fetchWatchlist: FetchWatchlistUseCase(repository: repository),
-            fetchRateHistory: FetchRateHistoryUseCase(repository: repository)
+            fetchRateHistory: FetchRateHistoryUseCase(repository: repository),
+            favorites: .preview()
         ),
         makeQuoteList: {
             QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: repository)))
@@ -220,7 +259,8 @@ struct HomeView: View {
         viewModel: HomeViewModel(
             fetchExchangeRate: FetchExchangeRateUseCase(repository: repository),
             fetchWatchlist: FetchWatchlistUseCase(repository: repository),
-            fetchRateHistory: FetchRateHistoryUseCase(repository: repository)
+            fetchRateHistory: FetchRateHistoryUseCase(repository: repository),
+            favorites: .preview()
         ),
         makeQuoteList: {
             QuoteListView(viewModel: QuoteListViewModel(fetchQuotes: FetchQuotesUseCase(repository: repository)))

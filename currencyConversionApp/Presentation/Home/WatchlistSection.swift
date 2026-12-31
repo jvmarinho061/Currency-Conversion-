@@ -2,11 +2,11 @@ import SwiftUI
 
 /// A seção "De olho no câmbio": título, "Ver todas" e as moedas acompanhadas.
 ///
-/// O destino de "Ver todas" vem de fora (`seeAllValue`): a seção não sabe
-/// qual tela abre, só que existe uma.
-struct WatchlistSection<Route: Hashable>: View {
+/// A ação de "Ver todas" vem de fora (`onSeeAll`): a seção não sabe qual tela
+/// abre, só que existe uma.
+struct WatchlistSection: View {
     let state: HomeViewModel.WatchlistState
-    let seeAllValue: Route
+    let onSeeAll: () -> Void
     let onRetry: () -> Void
 
     var body: some View {
@@ -16,7 +16,7 @@ struct WatchlistSection<Route: Hashable>: View {
                     .font(.headline)
                     .foregroundStyle(.textPrimary)
                 Spacer()
-                NavigationLink("Ver todas", value: seeAllValue)
+                Button("Ver todas", action: onSeeAll)
                     .font(.caption.weight(.medium))
             }
 

@@ -2,10 +2,11 @@ import SwiftUI
 
 /// A estrutura principal do app: as três abas do Figma.
 ///
-/// Favoritas e Histórico ainda não existem; mostram "Em breve" até virarem
-/// funcionalidades de verdade.
+/// O Histórico ainda não existe; mostra "Em breve" até virar uma
+/// funcionalidade de verdade.
 struct MainTabView: View {
     let home: HomeView
+    let favorites: FavoritesView
     let themeViewModel: ThemeViewModel
 
     var body: some View {
@@ -14,7 +15,7 @@ struct MainTabView: View {
                 home
             }
             Tab("Favoritas", systemImage: "star") {
-                comingSoon(systemImage: "star", description: "Suas moedas favoritas vão aparecer aqui.")
+                favorites
             }
             Tab("Histórico", systemImage: "clock.arrow.circlepath") {
                 comingSoon(systemImage: "clock.arrow.circlepath", description: "O histórico das cotações vai aparecer aqui.")

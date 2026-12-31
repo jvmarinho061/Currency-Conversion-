@@ -59,6 +59,7 @@ final class HomeViewModel {
     private let fetchExchangeRate: FetchExchangeRateUseCase
     private let fetchWatchlist: FetchWatchlistUseCase
     private let fetchRateHistory: FetchRateHistoryUseCase
+    private let favorites: FavoritesStore
     /// Define vírgula ou ponto como separador. Injetado para os testes não
     /// dependerem do idioma do aparelho.
     private let locale: Locale
@@ -67,6 +68,7 @@ final class HomeViewModel {
         fetchExchangeRate: FetchExchangeRateUseCase,
         fetchWatchlist: FetchWatchlistUseCase,
         fetchRateHistory: FetchRateHistoryUseCase,
+        favorites: FavoritesStore,
         from: Currency = .usd,
         to: Currency = .brl,
         amount: Decimal = 1000,
@@ -75,10 +77,11 @@ final class HomeViewModel {
         self.fetchExchangeRate = fetchExchangeRate
         self.fetchWatchlist = fetchWatchlist
         self.fetchRateHistory = fetchRateHistory
+        self.favorites = favorites
         self.fromCurrency = from
         self.toCurrency = to
         self.locale = locale
-        self.amountText = amount.formatted(Self.amountStyle(locale: locale))
+        self.amountText = Self.format(amount, locale: locale)
     }
 
     // MARK: - Valores derivados
@@ -95,7 +98,7 @@ final class HomeViewModel {
 
     /// O valor digitado como número, ou `nil` se o texto não for um número.
     var amount: Decimal? {
-        try? Decimal(amountText, format: .number.locale(locale), lenient: true)
+        parse(amountText)
     }
 
     /// "Você recebe". `nil` enquanto não há taxa ou se o valor digitado for inválido.
@@ -105,7 +108,24 @@ final class HomeViewModel {
     }
 
     var formattedConvertedAmount: String? {
-        convertedAmount.map { $0.formatted(Self.amountStyle(locale: locale)) }
+        convertedAmount.map { Self.format($0, locale: locale) }
+    }
+
+    /// A conversão atual como favorita, ou `nil` se não houver um valor positivo.
+    ///
+    /// Usa o valor como `formatAmount` o exibe, com 2 casas. Assim, a estrela
+    /// não se apaga quando o campo perde o foco e "12,345" vira "12,34".
+    var favoriteConversion: FavoriteConversion? {
+        guard
+            let amount,
+            let displayedAmount = parse(Self.format(amount, locale: locale)),
+            displayedAmount > 0
+        else { return nil }
+        return FavoriteConversion(pair: currencyPair, amount: displayedAmount)
+    }
+
+    var isFavorite: Bool {
+        favoriteConversion.map(favorites.contains) ?? false
     }
 
     var historyQuery: HistoryQuery {
@@ -147,7 +167,13 @@ final class HomeViewModel {
     /// Chamado quando o campo perde o foco.
     func formatAmount() {
         guard let amount else { return }
-        amountText = amount.formatted(Self.amountStyle(locale: locale))
+        amountText = Self.format(amount, locale: locale)
+    }
+
+    /// Guarda a conversão atual nas favoritas, ou a remove se já estiver lá.
+    func toggleFavorite() {
+        guard let favoriteConversion else { return }
+        favorites.toggle(favoriteConversion)
     }
 
     /// Busca a taxa do par atual, mostrando o carregamento.
@@ -230,7 +256,11 @@ final class HomeViewModel {
         !Task.isCancelled && query == historyQuery
     }
 
-    private static func amountStyle(locale: Locale) -> Decimal.FormatStyle {
-        .number.precision(.fractionLength(2)).locale(locale)
+    private func parse(_ text: String) -> Decimal? {
+        try? Decimal(text, format: .number.locale(locale), lenient: true)
+    }
+
+    private static func format(_ amount: Decimal, locale: Locale) -> String {
+        amount.formatted(.number.precision(.fractionLength(2)).locale(locale))
     }
 }
